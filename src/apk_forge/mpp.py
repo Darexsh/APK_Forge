@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote
@@ -9,6 +10,14 @@ from urllib.request import Request, urlopen
 from apk_forge.errors import ForgeError
 from apk_forge.models import MppSource
 from apk_forge.process import run_process
+
+
+_MPP_VERSION_PATTERN = re.compile(
+    r"(?<![0-9A-Za-z])v?(\d+(?:\.\d+)+)"
+    r"(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?"
+    r"(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?",
+    re.IGNORECASE,
+)
 
 
 class MppError(ForgeError):
@@ -112,10 +121,56 @@ def find_release_mpp_asset(source: MppSource, token: str | None = None) -> dict:
         return candidates[0]
     if not candidates:
         raise MppError(f"No .mpp release asset found for {source.owner}/{source.repository}@{source.release}")
+
+    versioned_candidates = [
+        (version, asset)
+        for asset in candidates
+        if (version := _mpp_asset_version(asset["name"])) is not None
+    ]
+    if len(versioned_candidates) != len(candidates):
+        names = ", ".join(asset["name"] for asset in candidates)
+        raise MppError(
+            f"Cannot determine the highest version among .mpp release assets for "
+            f"{source.owner}/{source.repository}@{source.release}: {names}; "
+            "set mpp.asset to choose one"
+        )
+
+    highest_version = max(version for version, _asset in versioned_candidates)
+    highest_assets = [
+        asset for version, asset in versioned_candidates if version == highest_version
+    ]
+    if len(highest_assets) == 1:
+        return highest_assets[0]
+
+    names = ", ".join(sorted(asset["name"] for asset in highest_assets))
     raise MppError(
-        f"Multiple .mpp release assets found for {source.owner}/{source.repository}@{source.release}; "
+        f"Multiple .mpp release assets share the highest version for "
+        f"{source.owner}/{source.repository}@{source.release}: {names}; "
         "set mpp.asset to choose one"
     )
+
+
+def _mpp_asset_version(
+    name: str,
+) -> tuple[tuple[int, ...], int, tuple[tuple[int, int | str], ...]] | None:
+    match = _MPP_VERSION_PATTERN.search(Path(name).stem)
+    if match is None:
+        return None
+
+    numbers = [int(part) for part in match.group(1).split(".")]
+    while len(numbers) > 1 and numbers[-1] == 0:
+        numbers.pop()
+
+    prerelease = match.group(2)
+    prerelease_key = (
+        tuple(
+            (0, int(part)) if part.isdigit() else (1, part.lower())
+            for part in prerelease.split(".")
+        )
+        if prerelease
+        else ()
+    )
+    return tuple(numbers), int(prerelease is None), prerelease_key
 
 
 def compatible_versions(
