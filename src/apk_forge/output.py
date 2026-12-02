@@ -35,7 +35,8 @@ def format_plan(planned_apps: tuple[PlannedApp, ...]) -> str:
 
 
 def format_mpp_source(mpp) -> str:
+    base = mpp.repository_label
     if mpp.path is not None:
-        return f"{mpp.owner}/{mpp.repository}:{mpp.path}@{mpp.ref}"
+        return f"{base}:{mpp.path}@{mpp.ref}"
     asset = f":{mpp.asset}" if mpp.asset else ""
-    return f"{mpp.owner}/{mpp.repository}@{mpp.release}{asset}"
+    return f"{base}@{mpp.release}{asset}"

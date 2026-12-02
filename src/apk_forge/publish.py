@@ -199,7 +199,7 @@ def format_patched_release_asset_list(
 
 def format_mpp_source(app: ManagedApp, resolved_mpp_path: Path | None = None) -> str:
     mpp = app.mpp
-    base = f"{mpp.owner}/{mpp.repository}"
+    base = mpp.repository_label
     if mpp.path:
         return f"{base}:{Path(mpp.path).name}@{mpp.ref}"
     if mpp.asset:

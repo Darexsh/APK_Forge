@@ -159,9 +159,13 @@ def _parse_mpp(data: Any, parent: str, mpp_sources: dict[str, MppSource]) -> Mpp
 def _parse_mpp_object(data: Any, where: str) -> MppSource:
     if not isinstance(data, dict):
         raise ConfigError(f"{where} must be an object or source key")
+    provider = _optional_string(data, "provider", "github", where)
+    if provider not in {"github", "codeberg"}:
+        raise ConfigError(f"{where}.provider must be 'github' or 'codeberg'")
     return MppSource(
         owner=_required_string(data, "owner", where),
         repository=_required_string(data, "repository", where),
+        provider=provider,
         path=_optional_string(data, "path", None, where),
         ref=_optional_string(data, "ref", "main", where),
         release=_optional_string(data, "release", "latest", where),

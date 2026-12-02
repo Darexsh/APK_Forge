@@ -12,6 +12,13 @@ class MppSource:
     ref: str = "main"
     release: str = "latest"
     asset: str | None = None
+    provider: str = "github"
+
+    @property
+    def repository_label(self) -> str:
+        if self.provider == "codeberg":
+            return f"codeberg.org/{self.owner}/{self.repository}"
+        return f"{self.owner}/{self.repository}"
 
 
 @dataclass(frozen=True)

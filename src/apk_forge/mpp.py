@@ -27,6 +27,15 @@ class MppError(ForgeError):
 def mpp_raw_url(source: MppSource) -> str:
     if source.path is None:
         raise MppError("Raw MPP URL requires mpp.path")
+    if source.provider == "codeberg":
+        owner = quote(source.owner, safe="")
+        repository = quote(source.repository, safe="")
+        path = quote(source.path.lstrip("/"), safe="/")
+        ref = quote(source.ref, safe="")
+        return (
+            f"https://codeberg.org/api/v1/repos/{owner}/{repository}/media/{path}"
+            f"?ref={ref}"
+        )
     return (
         "https://raw.githubusercontent.com/"
         f"{source.owner}/{source.repository}/{source.ref}/{source.path}"
@@ -34,7 +43,14 @@ def mpp_raw_url(source: MppSource) -> str:
 
 
 def mpp_release_url(source: MppSource) -> str:
-    repo = f"{source.owner}/{source.repository}"
+    owner = quote(source.owner, safe="")
+    repository = quote(source.repository, safe="")
+    repo = f"{owner}/{repository}"
+    if source.provider == "codeberg":
+        api_root = f"https://codeberg.org/api/v1/repos/{repo}/releases"
+        if source.release == "latest":
+            return f"{api_root}/latest"
+        return f"{api_root}/tags/{quote(source.release, safe='')}"
     if source.release == "latest":
         return f"https://api.github.com/repos/{repo}/releases/latest"
     encoded_release = quote(source.release, safe="")
@@ -51,7 +67,7 @@ def download_mpp(source: MppSource, output_dir: Path, token: str | None = None) 
         raise MppError(f"MPP output must end with .mpp: {output_path}")
 
     request = Request(mpp_raw_url(source))
-    if token:
+    if token and source.provider == "github":
         request.add_header("Authorization", f"Bearer {token}")
 
     try:
@@ -66,7 +82,7 @@ def download_mpp(source: MppSource, output_dir: Path, token: str | None = None) 
 
 
 def resolve_mpp_identifier(source: MppSource, token: str | None = None) -> str:
-    base = f"{source.owner}/{source.repository}"
+    base = source.repository_label
     if source.path is not None:
         return f"{base}:{Path(source.path).name}@{source.ref}"
     asset = find_release_mpp_asset(source, token)
@@ -81,13 +97,9 @@ def download_release_mpp(source: MppSource, output_dir: Path, token: str | None 
 
     request = Request(
         download_url,
-        headers={
-            "Accept": "application/octet-stream",
-            "X-GitHub-Api-Version": "2022-11-28",
-            "User-Agent": "APK-Forge",
-        },
+        headers=_mpp_download_headers(source),
     )
-    if token:
+    if token and source.provider == "github":
         request.add_header("Authorization", f"Bearer {token}")
 
     try:
@@ -107,13 +119,19 @@ def find_release_mpp_asset(source: MppSource, token: str | None = None) -> dict:
     if not isinstance(assets, list):
         raise MppError("Release response does not contain assets")
 
-    candidates = [
-        asset for asset in assets
-        if isinstance(asset, dict)
-        and isinstance(asset.get("name"), str)
-        and asset["name"].lower().endswith(".mpp")
-        and isinstance(asset.get("url"), str)
-    ]
+    download_field = "browser_download_url" if source.provider == "codeberg" else "url"
+    candidates = []
+    for asset in assets:
+        if not isinstance(asset, dict):
+            continue
+        name = asset.get("name")
+        download_url = asset.get(download_field)
+        if (
+            isinstance(name, str)
+            and name.lower().endswith(".mpp")
+            and isinstance(download_url, str)
+        ):
+            candidates.append({**asset, "url": download_url})
     if source.asset is not None:
         candidates = [asset for asset in candidates if asset["name"] == source.asset]
 
@@ -214,15 +232,12 @@ def parse_compatible_versions(output: str) -> tuple[str, ...]:
 
 
 def load_release(source: MppSource, token: str | None = None) -> dict:
+    headers = _mpp_api_headers(source)
     request = Request(
         mpp_release_url(source),
-        headers={
-            "Accept": "application/vnd.github+json",
-            "X-GitHub-Api-Version": "2022-11-28",
-            "User-Agent": "APK-Forge",
-        },
+        headers=headers,
     )
-    if token:
+    if token and source.provider == "github":
         request.add_header("Authorization", f"Bearer {token}")
 
     try:
@@ -234,3 +249,21 @@ def load_release(source: MppSource, token: str | None = None) -> dict:
         raise MppError(f"Failed to inspect MPP release: {exc.reason}") from exc
     except json.JSONDecodeError as exc:
         raise MppError("Failed to inspect MPP release: invalid JSON") from exc
+
+
+def _mpp_api_headers(source: MppSource) -> dict[str, str]:
+    headers = {"User-Agent": "APK-Forge"}
+    if source.provider == "github":
+        headers["Accept"] = "application/vnd.github+json"
+        headers["X-GitHub-Api-Version"] = "2022-11-28"
+    else:
+        headers["Accept"] = "application/json"
+    return headers
+
+
+def _mpp_download_headers(source: MppSource) -> dict[str, str]:
+    headers = {"User-Agent": "APK-Forge"}
+    if source.provider == "github":
+        headers["Accept"] = "application/octet-stream"
+        headers["X-GitHub-Api-Version"] = "2022-11-28"
+    return headers

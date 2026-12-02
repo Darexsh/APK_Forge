@@ -60,6 +60,11 @@
       "additionalProperties": false,
       "required": ["owner", "repository"],
       "properties": {
+        "provider": {
+          "type": "string",
+          "enum": ["github", "codeberg"],
+          "default": "github"
+        },
         "owner": {
           "type": "string",
           "minLength": 1

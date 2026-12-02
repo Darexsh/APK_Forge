@@ -299,6 +299,7 @@ def _plan(args: argparse.Namespace) -> int:
                             "mpp": {
                                 "owner": planned.app.mpp.owner,
                                 "repository": planned.app.mpp.repository,
+                                "provider": planned.app.mpp.provider,
                                 "path": planned.app.mpp.path,
                                 "ref": planned.app.mpp.ref,
                                 "release": planned.app.mpp.release,

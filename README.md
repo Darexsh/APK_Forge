@@ -128,6 +128,8 @@ The scheduler token must be renewed before expiration to keep automatic synchron
 ### Source Package Control
 
 * Supports owner-supplied source packages from local vault folders or private GitHub release assets.
+* Supports MPP patch sources from GitHub and Codeberg releases, including versioned asset selection.
+* Set an MPP source's optional `provider` field to `codeberg`; omitted providers continue to use GitHub.
 * Supports `.apk`, `.apkm`, `.apks`, and `.xapk` source packages.
 * Converts bundle-style source packages into patch-ready APKs when needed.
 * Stores SHA-256 hashes in the private app configuration.
