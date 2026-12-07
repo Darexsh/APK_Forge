@@ -100,7 +100,7 @@ The `Europe/Berlin` timezone automatically accounts for daylight saving time.
 3. The `Sync Vault` workflow is triggered with `force: false`.
 4. APK Forge checks the private vault configuration and synchronizes changed apps.
 5. Updated APKs and catalog changes are published to the private vault.
-6. GitHub Actions retains execution logs, and Telegram sends failure notifications when configured.
+6. GitHub Actions retains execution logs, and Telegram sends failure alerts plus notices when MPP supports a newer source version.
 
 ### Manual Execution
 
@@ -162,6 +162,7 @@ Changing only one app's patch selection rebuilds only that app.
 * Successful apps are still published.
 * The workflow exits failed if any app failed.
 * Telegram alerts can send one clean summary for all failed apps.
+* Telegram separately reports newer source versions supported by the MPP assets for apps queued to build.
 * Full patch logs remain available in GitHub Actions.
 
 * * *
@@ -281,10 +282,10 @@ The `Sync Vault` workflow uses repository secrets instead of hardcoded private v
 | `VAULT_REPO` | Private vault repository, for example `owner/private-vault` |
 | `VAULT_DIR` | Vault checkout directory inside the workflow workspace |
 | `VAULT_TOKEN` | Fine-grained token with vault contents read/write and metadata read |
-| `TELEGRAM_BOT_TOKEN` | Optional Telegram bot token for failure alerts |
-| `TELEGRAM_CHAT_ID` | Optional Telegram chat id for failure alerts |
+| `TELEGRAM_BOT_TOKEN` | Optional Telegram bot token for failure and newer-version alerts |
+| `TELEGRAM_CHAT_ID` | Optional Telegram chat id for failure and newer-version alerts |
 
-The workflow keeps running details in GitHub Actions and sends only the final failure summary to Telegram.
+The workflow keeps running details in GitHub Actions. Telegram receives the final failure summary and a separate notice when an MPP supports a newer source version. The configured Vault source APK remains unchanged.
 
 * * *
 

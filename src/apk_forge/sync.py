@@ -17,6 +17,7 @@ from apk_forge.releases import (
     resolved_source_version_name,
     source_version_code,
 )
+from apk_forge.updates import AvailableSourceUpdate, find_available_source_updates
 
 
 @dataclass(frozen=True)
@@ -24,6 +25,7 @@ class SyncResult:
     build: BuildResult
     publish: PublishResult
     skipped: tuple[str, ...] = ()
+    available_updates: tuple[AvailableSourceUpdate, ...] = ()
 
     @property
     def failed(self) -> bool:
@@ -87,6 +89,13 @@ def sync_build_and_publish(
         continue_on_error=True,
         progress=progress,
     )
+    available_updates = find_available_source_updates(
+        apps=config.enabled_apps,
+        workspace_root=workspace_root,
+        morphe_cli_jar=morphe_cli_jar,
+        github_token=github_token,
+        progress=progress,
+    )
     successful_ids = {app.id for app in build_result.apps}
     publish_config = config.with_apps(
         tuple(app for app in config.enabled_apps if app.id in successful_ids)
@@ -108,7 +117,12 @@ def sync_build_and_publish(
     )
     if progress is not None:
         progress("Sync finished")
-    return SyncResult(build=build_result, publish=publish_result, skipped=skipped)
+    return SyncResult(
+        build=build_result,
+        publish=publish_result,
+        skipped=skipped,
+        available_updates=available_updates,
+    )
 
 
 def sync_from_paths(
@@ -235,4 +249,14 @@ def format_sync_result(result: SyncResult) -> str:
         lines.append("Failed apps:")
         for failure in result.build.failures:
             lines.append(f"- {failure.name} ({failure.id}): {failure.message}")
+    if result.available_updates:
+        lines.append(
+            "Newer source versions supported by MPP:\n"
+            + "\n".join(
+                f"- {update.app_name} ({update.app_id}): "
+                f"{update.current_version} -> {update.available_version} "
+                f"using {update.mpp_asset}"
+                for update in result.available_updates
+            )
+        )
     return "\n\n".join(lines)

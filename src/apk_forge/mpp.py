@@ -18,6 +18,12 @@ _MPP_VERSION_PATTERN = re.compile(
     r"(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?",
     re.IGNORECASE,
 )
+_VERSION_NAME_PATTERN = re.compile(
+    r"(?<![0-9A-Za-z])v?(\d+(?:\.\d+)+)"
+    r"(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?"
+    r"(?:\+([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?",
+    re.IGNORECASE,
+)
 
 
 class MppError(ForgeError):
@@ -91,9 +97,19 @@ def resolve_mpp_identifier(source: MppSource, token: str | None = None) -> str:
 
 def download_release_mpp(source: MppSource, output_dir: Path, token: str | None = None) -> Path:
     asset = find_release_mpp_asset(source, token)
+    return download_release_mpp_asset(source, asset, output_dir, token)
+
+
+def download_release_mpp_asset(
+    source: MppSource,
+    asset: dict,
+    output_dir: Path,
+    token: str | None = None,
+) -> Path:
     asset_name = asset["name"]
     output_path = output_dir / asset_name
     download_url = asset["url"]
+    output_dir.mkdir(parents=True, exist_ok=True)
 
     request = Request(
         download_url,
@@ -113,7 +129,7 @@ def download_release_mpp(source: MppSource, output_dir: Path, token: str | None 
     return output_path
 
 
-def find_release_mpp_asset(source: MppSource, token: str | None = None) -> dict:
+def list_release_mpp_assets(source: MppSource, token: str | None = None) -> tuple[dict, ...]:
     release = load_release(source, token)
     assets = release.get("assets")
     if not isinstance(assets, list):
@@ -132,6 +148,15 @@ def find_release_mpp_asset(source: MppSource, token: str | None = None) -> dict:
             and isinstance(download_url, str)
         ):
             candidates.append({**asset, "url": download_url})
+    if not candidates:
+        raise MppError(
+            f"No .mpp release asset found for {source.owner}/{source.repository}@{source.release}"
+        )
+    return tuple(candidates)
+
+
+def find_release_mpp_asset(source: MppSource, token: str | None = None) -> dict:
+    candidates = list(list_release_mpp_assets(source, token))
     if source.asset is not None:
         candidates = [asset for asset in candidates if asset["name"] == source.asset]
 
@@ -189,6 +214,43 @@ def _mpp_asset_version(
         else ()
     )
     return tuple(numbers), int(prerelease is None), prerelease_key
+
+
+def is_newer_version(candidate: str, current: str) -> bool:
+    candidate_version = version_key(candidate)
+    current_version = version_key(current)
+    return (
+        candidate_version is not None
+        and current_version is not None
+        and candidate_version > current_version
+    )
+
+
+def version_key(version: str) -> tuple | None:
+    match = _VERSION_NAME_PATTERN.search(version)
+    if match is None:
+        return None
+
+    numbers = [int(part) for part in match.group(1).split(".")]
+    while len(numbers) > 1 and numbers[-1] == 0:
+        numbers.pop()
+
+    def suffix_key(value: str | None) -> tuple[tuple[int, int | str], ...]:
+        if not value:
+            return ()
+        return tuple(
+            (0, int(part)) if part.isdigit() else (1, part.lower())
+            for part in value.split(".")
+        )
+
+    prerelease = match.group(2)
+    build = match.group(3)
+    return (
+        tuple(numbers),
+        int(prerelease is None),
+        suffix_key(prerelease),
+        suffix_key(build),
+    )
 
 
 def compatible_versions(

@@ -108,6 +108,7 @@ jobs:
           output_file="$GITHUB_WORKSPACE/sync-output.log"
           if [ -f "$output_file" ]; then
             details="$(awk '
+              /^Newer source versions supported by MPP:/ { exit }
               /^Build completed:/ { capture = 1 }
               capture { print }
             ' "$output_file")"
@@ -148,6 +149,45 @@ jobs:
             "$GITHUB_REPOSITORY" \
             "$GITHUB_RUN_ID" \
             "$details")"
+
+          curl -sS --fail \
+            --data-urlencode "chat_id=$TELEGRAM_CHAT_ID" \
+            --data-urlencode "text=$message" \
+            "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/sendMessage" || true
+
+      - name: Notify Telegram about newer source versions
+        if: always()
+        run: |
+          if [ -z "$TELEGRAM_BOT_TOKEN" ] || [ -z "$TELEGRAM_CHAT_ID" ]; then
+            echo "Telegram secrets are not configured; skipping notification."
+            exit 0
+          fi
+
+          output_file="$GITHUB_WORKSPACE/sync-output.log"
+          if [ ! -f "$output_file" ]; then
+            exit 0
+          fi
+          updates="$(awk '
+            /^Newer source versions supported by MPP:/ { capture = 1 }
+            capture { print }
+            capture && /^$/ { exit }
+          ' "$output_file")"
+          if [ -z "$updates" ]; then
+            exit 0
+          fi
+          if [ "${#updates}" -gt 3000 ]; then
+            updates="${updates:0:3000}..."
+          fi
+
+          message="$(printf '%s\n\nRepository: %s\nWorkflow: %s\nRun: %s/%s/actions/runs/%s\n\n%s\n\n%s' \
+            "Newer app version can be built" \
+            "$GITHUB_REPOSITORY" \
+            "$GITHUB_WORKFLOW" \
+            "$GITHUB_SERVER_URL" \
+            "$GITHUB_REPOSITORY" \
+            "$GITHUB_RUN_ID" \
+            "$updates" \
+            "The current run kept using the source APK configured in the Vault.")"
 
           curl -sS --fail \
             --data-urlencode "chat_id=$TELEGRAM_CHAT_ID" \
