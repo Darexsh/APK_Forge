@@ -306,11 +306,20 @@ def load_release(source: MppSource, token: str | None = None) -> dict:
         with urlopen(request, timeout=60) as response:
             return json.loads(response.read().decode("utf-8"))
     except HTTPError as exc:
-        raise MppError(f"Failed to inspect MPP release: HTTP {exc.code}") from exc
+        raise MppError(
+            f"Failed to inspect MPP release for "
+            f"{source.repository_label}@{source.release}: HTTP {exc.code}"
+        ) from exc
     except URLError as exc:
-        raise MppError(f"Failed to inspect MPP release: {exc.reason}") from exc
+        raise MppError(
+            f"Failed to inspect MPP release for "
+            f"{source.repository_label}@{source.release}: {exc.reason}"
+        ) from exc
     except json.JSONDecodeError as exc:
-        raise MppError("Failed to inspect MPP release: invalid JSON") from exc
+        raise MppError(
+            f"Failed to inspect MPP release for "
+            f"{source.repository_label}@{source.release}: invalid JSON"
+        ) from exc
 
 
 def _mpp_api_headers(source: MppSource) -> dict[str, str]:

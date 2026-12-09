@@ -8,7 +8,7 @@ from apk_forge.catalog import Catalog, CatalogApp, load_catalog
 from apk_forge.config import load_apps_config
 from apk_forge.github_release import GitHubReleaseClient, GitHubReleaseError, github_asset_name
 from apk_forge.models import AppsConfig, ManagedApp, PlannedApp
-from apk_forge.mpp import resolve_mpp_identifier
+from apk_forge.mpp import MppError, resolve_mpp_identifier
 from apk_forge.pipeline import BuildResult, run_local_build
 from apk_forge.publish import PublishResult, publish_signed_workspace_outputs
 from apk_forge.planner import create_plan
@@ -186,7 +186,14 @@ def filter_unchanged_apps(
     skipped: list[str] = []
 
     for planned in create_plan(config, vault_root, github_token, workspace_root):
-        mpp_identifier = resolve_mpp_identifier(planned.app.mpp, github_token)
+        try:
+            mpp_identifier = resolve_mpp_identifier(planned.app.mpp, github_token)
+        except MppError as exc:
+            source = planned.app.mpp
+            raise MppError(
+                f"{planned.app.name} ({planned.app.id}): could not resolve MPP "
+                f"{source.repository_label}@{source.release}: {exc}"
+            ) from exc
         if is_planned_app_unchanged(
             planned,
             catalog_by_id.get(planned.app.id),
